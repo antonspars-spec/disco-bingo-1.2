@@ -141,22 +141,31 @@
   }
   .bingo-board-wrap {
     flex: 1; min-height: 0; width: 100%;
-    display: flex; align-items: center; justify-content: center;
-    overflow: auto;
-    padding: 4px 0;
+    display: flex; align-items: flex-start; justify-content: center;
+    overflow-x: auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 6px 2px 12px;
   }
   .bingo-grid {
-    width: min(100%, 620px);
-    aspect-ratio: 1 / 1;
+    width: 620px;
+    min-width: 620px;
+    max-width: 620px;
+    height: 620px;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    grid-template-rows: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(5, 118px);
+    grid-template-rows: repeat(5, 118px);
     gap: 6px;
+    justify-content: center;
+    align-content: center;
+    flex-shrink: 0;
   }
   .cell {
+    width: 118px;
+    height: 118px;
     border: 2px solid var(--plum-deep);
     background: #fff;
-    padding: 6px 4px;
+    padding: 8px 6px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -165,13 +174,12 @@
     cursor: pointer;
     overflow: hidden;
     user-select: none;
-    aspect-ratio: 1 / 1;
     word-break: break-word;
     hyphens: auto;
   }
   .cell strong {
-    font-size: clamp(10px, 2.3vw, 13.5px);
-    line-height: 1.15;
+    font-size: 13px;
+    line-height: 1.2;
     font-weight: 700;
     color: var(--ink);
     display: -webkit-box;
@@ -180,10 +188,10 @@
     overflow: hidden;
   }
   .cell span {
-    font-size: clamp(9px, 1.8vw, 11.5px);
-    line-height: 1.1;
+    font-size: 11px;
+    line-height: 1.15;
     color: #4c3b5c;
-    margin-top: 2px;
+    margin-top: 4px;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -698,7 +706,7 @@ function renderHostSongs() {
 
 function renderRoom(room, me) {
   if (room.locked) { roundStarted = true; stopLobbyDiscoMusic(); }
-  if (role === "host" && room.lastEvent && room.lastEvent.ts > lastEventTs && (room.lastEvent.kind === "BINGO" || room.lastEvent.kind === "GAME_OVER")) {
+  if (room.lastEvent && room.lastEvent.ts > lastEventTs && (room.lastEvent.kind === "BINGO" || room.lastEvent.kind === "GAME_OVER")) {
     lastEventTs = room.lastEvent.ts;
     const ev = room.lastEvent;
     showOverlay(ev.isFinal ? "5 / 5 BINGOS" : `${ev.bingoCount} / 5 BINGOS`, ev.isFinal ? "SPIEL BEENDET" : "BINGO", `${ev.playerName} (Sheet #${ev.sheetNum})`);
@@ -741,7 +749,9 @@ function renderRoom(room, me) {
 
   if (role === "player" && me) {
     document.getElementById("navHostBtn").classList.add("hidden");
-    document.getElementById("playerStatus").textContent = `${me.name} · PIN ${room.pin} · Sheet #${me.sheetNum} · ${me.marks.filter(Boolean).length}/25`;
+    const playedSet = new Set(room.playedSongIds || []);
+    const verifiedMarks = me.sheetSongs.filter((s, idx) => me.marks[idx] && playedSet.has(s.id)).length;
+    document.getElementById("playerStatus").textContent = `${me.name} · PIN ${room.pin} · Sheet #${me.sheetNum} · ${me.marks.filter(Boolean).length}/25 markiert (${verifiedMarks} gespielt)`;
     const pb = document.getElementById("playerBanner");
     if (room.gameOver) { pb.textContent = "Die Runde wurde beendet."; pb.classList.add("show"); }
     else pb.classList.remove("show");
