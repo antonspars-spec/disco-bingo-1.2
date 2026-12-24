@@ -42,8 +42,15 @@ const WIN_LINES = [
   [0,6,12,18,24],[4,8,12,16,20]
 ];
 
-function checkBingo(marks) {
-  return WIN_LINES.some(line => line.every(i => Boolean(marks[i])));
+function checkBingo(marks, sheetIds, songs) {
+  const playedIds = new Set((songs || []).filter(s => s.played).map(s => s.id));
+  return WIN_LINES.some(line =>
+    line.every(i => {
+      if (!marks[i]) return false;
+      const songId = sheetIds && sheetIds[i];
+      return songId ? playedIds.has(songId) : false;
+    })
+  );
 }
 
 function defaultPoolSizeFor(count) {
@@ -170,7 +177,10 @@ function playerRoomState(room) {
     pin: room.pin,
     locked: room.locked,
     gameOver: room.gameOver,
-    bingoGoal: BINGO_GOAL
+    bingoGoal: BINGO_GOAL,
+    bingoOrder: room.bingoOrder || [],
+    lastEvent: room.lastEvent || null,
+    playedSongIds: (room.songs || []).filter(s => s.played).map(s => s.id)
   };
 }
 
@@ -579,6 +589,28 @@ wss.on("connection", (ws) => {
         song.played = !song.played;
         if (song.played) boundRoom.currentSongId = song.id;
         else if (boundRoom.currentSongId === song.id) boundRoom.currentSongId = null;
+
+        if (!boundRoom.gameOver) {
+          for (const player of Object.values(boundRoom.players)) {
+            const sheetIds = boundRoom.sheets[player.sheetNum] || [];
+            if (!player.bingo && checkBingo(player.marks, sheetIds, boundRoom.songs)) {
+              player.bingo = true;
+              boundRoom.bingoOrder.push({ name: player.name, sheetNum: player.sheetNum });
+              const count = boundRoom.bingoOrder.length;
+              player.bingoOrderNum = count;
+              const isFinal = count >= BINGO_GOAL;
+              if (isFinal) boundRoom.gameOver = true;
+              boundRoom.lastEvent = {
+                kind: isFinal ? "GAME_OVER" : "BINGO",
+                playerName: player.name,
+                sheetNum: player.sheetNum,
+                bingoCount: count,
+                isFinal,
+                ts: Date.now()
+              };
+            }
+          }
+        }
         broadcastRoom(boundRoom);
       }
     }
@@ -591,7 +623,8 @@ wss.on("connection", (ws) => {
         if (!player || idx < 0 || idx >= 25) return;
         player.marks[idx] = !player.marks[idx];
 
-        if (!player.bingo && checkBingo(player.marks)) {
+        const sheetIds = boundRoom.sheets[player.sheetNum] || [];
+        if (!player.bingo && checkBingo(player.marks, sheetIds, boundRoom.songs)) {
           player.bingo = true;
           boundRoom.bingoOrder.push({ name: player.name, sheetNum: player.sheetNum });
           const count = boundRoom.bingoOrder.length;
