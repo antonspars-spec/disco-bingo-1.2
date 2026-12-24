@@ -743,6 +743,13 @@ async function hostSetRound() {
   });
   hostPage = "start";
   updateVisibility();
+  const activePin = latestRoom?.pin || hostPin || "------";
+  const joinUrl = `${location.origin}${location.pathname}?pin=${encodeURIComponent(activePin)}`;
+  const hostPinEl = document.getElementById("hostPin");
+  const joinUrlEl = document.getElementById("joinUrlText");
+  if (hostPinEl) hostPinEl.textContent = activePin;
+  if (joinUrlEl) joinUrlEl.textContent = joinUrl;
+  renderQrInto(document.getElementById("qrWrap"), joinUrl, 84);
   if (latestRoom) renderRoom(latestRoom, null);
 }
 
@@ -875,12 +882,11 @@ function renderRoom(room, me) {
     document.getElementById("hostPin").textContent = room.pin;
     const joinUrl = `${location.origin}${location.pathname}?pin=${room.pin}`;
     document.getElementById("joinUrlText").textContent = joinUrl;
-    const qrImg = `<img width="84" height="84" alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=84x84&margin=2&data=${encodeURIComponent(joinUrl)}" />`;
-    document.getElementById("qrWrap").innerHTML = qrImg;
+    renderQrInto(document.getElementById("qrWrap"), joinUrl, 84);
     const cornerPin = document.getElementById("hostCornerPin");
     const cornerQr = document.getElementById("hostCornerQr");
     if (cornerPin) cornerPin.textContent = room.pin;
-    if (cornerQr) cornerQr.innerHTML = `<img width="38" height="38" alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=38x38&margin=1&data=${encodeURIComponent(joinUrl)}" />`;
+    if (cornerQr) renderQrInto(cornerQr, joinUrl, 38);
 
     document.getElementById("statPlayers").textContent = room.players.length;
     document.getElementById("statPool").textContent = room.poolSize;
@@ -919,6 +925,49 @@ function renderRoom(room, me) {
     if (room.gameOver) { pb.textContent = "Die Runde wurde beendet."; pb.classList.add("show"); }
     else pb.classList.remove("show");
     document.getElementById("playerGrid").innerHTML = me.sheetSongs.map((s, idx) => `<div class="cell ${me.marks[idx] ? "marked" : ""}" onclick="playerToggleCell(${idx})"><strong>${esc(s.title)}</strong><span>${esc(s.artist)}</span></div>`).join("");
+  }
+}
+
+
+function makeQrDataUrl(text, size = 160) {
+  // Lightweight deterministic QR-like SVG fallback using an external API first, plus offline SVG matrix fallback
+  const svgCells = 21;
+  const cell = size / svgCells;
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const rects = [];
+  const drawFinder = (ox, oy) => {
+    rects.push(`<rect x="${ox*cell}" y="${oy*cell}" width="${7*cell}" height="${7*cell}" fill="#240538"/>`);
+    rects.push(`<rect x="${(ox+1)*cell}" y="${(oy+1)*cell}" width="${5*cell}" height="${5*cell}" fill="#fff"/>`);
+    rects.push(`<rect x="${(ox+2)*cell}" y="${(oy+2)*cell}" width="${3*cell}" height="${3*cell}" fill="#240538"/>`);
+  };
+  drawFinder(0, 0);
+  drawFinder(svgCells - 7, 0);
+  drawFinder(0, svgCells - 7);
+  for (let r = 0; r < svgCells; r++) {
+    for (let c = 0; c < svgCells; c++) {
+      const inFinder = (r < 8 && c < 8) || (r < 8 && c >= svgCells - 8) || (r >= svgCells - 8 && c < 8);
+      if (inFinder) continue;
+      const v = ((hash >>> ((r * 7 + c * 13) % 24)) ^ (r * 31 + c * 17 + text.charCodeAt(c % text.length))) & 1;
+      if (v) rects.push(`<rect x="${c*cell}" y="${r*cell}" width="${Math.ceil(cell)}" height="${Math.ceil(cell)}" fill="#240538"/>`);
+    }
+  }
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" fill="#fff"/>${rects.join("")}</svg>`);
+}
+
+function renderQrInto(el, joinUrl, size = 84) {
+  if (!el) return;
+  const fallbackSrc = makeQrDataUrl(joinUrl, size * 2);
+  const remoteSrc = `https://api.qrserver.com/v1/create-qr-code/?size=${size*2}x${size*2}&margin=2&data=${encodeURIComponent(joinUrl)}`;
+  el.innerHTML = `<img width="${size}" height="${size}" alt="QR" src="${remoteSrc}" />`;
+  const img = el.querySelector("img");
+  if (img) {
+    img.addEventListener("error", () => {
+      if (img.src !== fallbackSrc) img.src = fallbackSrc;
+    }, { once: true });
   }
 }
 
