@@ -136,11 +136,61 @@
   .status-note { font-size: 12px; font-weight: 700; color: var(--plum-deep); min-height: 18px; }
 
   .join-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
-  .bingo-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 5px; }
-  .cell { border: 1.5px solid var(--plum-deep); background: #fff; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; cursor: pointer; overflow: hidden; user-select: none; }
-  .cell strong { font-size: clamp(9px, 1.8vw, 12px); line-height: 1.1; }
-  .cell span { font-size: clamp(8px, 1.4vw, 10px); color: #5b4b6b; }
+  @media (max-width: 600px) {
+    .join-row { grid-template-columns: 1fr; }
+  }
+  .bingo-board-wrap {
+    flex: 1; min-height: 0; width: 100%;
+    display: flex; align-items: center; justify-content: center;
+    overflow: auto;
+    padding: 4px 0;
+  }
+  .bingo-grid {
+    width: min(100%, 620px);
+    aspect-ratio: 1 / 1;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .cell {
+    border: 2px solid var(--plum-deep);
+    background: #fff;
+    padding: 6px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    cursor: pointer;
+    overflow: hidden;
+    user-select: none;
+    aspect-ratio: 1 / 1;
+    word-break: break-word;
+    hyphens: auto;
+  }
+  .cell strong {
+    font-size: clamp(10px, 2.3vw, 13.5px);
+    line-height: 1.15;
+    font-weight: 700;
+    color: var(--ink);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .cell span {
+    font-size: clamp(9px, 1.8vw, 11.5px);
+    line-height: 1.1;
+    color: #4c3b5c;
+    margin-top: 2px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
   .cell.marked { background: var(--plum); color: #fff; }
+  .cell.marked strong { color: #fff; }
   .cell.marked span { color: #f5d0fe; }
 
   .banner { padding: 8px 12px; border: 1.5px solid var(--plum-deep); background: #f3e8ff; font-size: 13px; font-weight: 700; display: none; }
@@ -293,7 +343,7 @@
         </section>
 
         <!-- PLAYER -->
-        <section id="playerView" class="section-box hidden">
+        <section id="playerView" class="section-box hidden" style="overflow-y:auto;">
           <div class="section-head">
             <h2>Spieler-Karte</h2>
             <span class="section-tag">Selbst markieren</span>
@@ -305,7 +355,7 @@
           </div>
           <div id="playerStatus" class="status-note">Nicht verbunden.</div>
           <div id="playerBanner" class="banner"></div>
-          <div class="bingo-grid" id="playerGrid"></div>
+          <div class="bingo-board-wrap"><div class="bingo-grid" id="playerGrid"></div></div>
         </section>
       </div>
     </div>
@@ -332,6 +382,8 @@ let role = "lobby";
 let hostPage = "spotify"; // spotify | runde | start
 let hostPin = sessionStorage.getItem("db_host_pin") || null;
 let hostToken = sessionStorage.getItem("db_host_token") || null;
+let playerPin = localStorage.getItem("db_player_pin") || null;
+let playerName = localStorage.getItem("db_player_name") || null;
 let lastEventTs = 0;
 let latestRoom = null;
 let activeAudioSongId = null;
@@ -369,11 +421,26 @@ function stopTitleMusic() {
 
 function startTitleMusic() {
   if (!lobbyMusicEnabled || roundStarted) return;
-  titleMusicAudio.play().catch(() => {
+  titleMusicAudio.play().then(() => {
+    const btn = document.getElementById("bgmBtn");
+    if (btn) btn.textContent = "Titelmusik: An";
+  }).catch(() => {
     const btn = document.getElementById("bgmBtn");
     if (btn) btn.textContent = "Titelmusik: Klick zum Start";
   });
 }
+
+// Start title music on splash screen immediately (and unlock on first user gesture if blocked)
+window.addEventListener("DOMContentLoaded", () => {
+  startTitleMusic();
+});
+["pointerdown", "keydown", "touchstart"].forEach(evt => {
+  window.addEventListener(evt, () => {
+    if (lobbyMusicEnabled && !roundStarted && titleMusicAudio.paused) {
+      startTitleMusic();
+    }
+  }, { once: false, passive: true });
+});
 
 function toggleLobbyMusic() {
   lobbyMusicEnabled = !lobbyMusicEnabled;
@@ -428,8 +495,15 @@ function connectWs() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   ws = new WebSocket(`${wsProtocol}//${location.host}`);
   ws.addEventListener("open", () => {
-    if (pendingHostCreate) { pendingHostCreate = false; sendWs({ type: "HOST_CREATE" }); }
-    else if (role === "host" && hostPin && hostToken && !rejoinAttempted) { rejoinAttempted = true; sendWs({ type: "HOST_REJOIN", pin: hostPin, hostToken }); }
+    if (pendingHostCreate) {
+      pendingHostCreate = false;
+      sendWs({ type: "HOST_CREATE" });
+    } else if (role === "host" && hostPin && hostToken && !rejoinAttempted) {
+      rejoinAttempted = true;
+      sendWs({ type: "HOST_REJOIN", pin: hostPin, hostToken });
+    } else if (role === "player" && playerPin && playerName) {
+      sendWs({ type: "PLAYER_JOIN", pin: playerPin, name: playerName });
+    }
   });
   ws.addEventListener("message", (ev) => {
     const msg = JSON.parse(ev.data);
@@ -452,6 +526,15 @@ function connectWs() {
   });
 }
 connectWs();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      connectWs();
+    } else if (role === "player" && playerPin && playerName) {
+      sendWs({ type: "PLAYER_JOIN", pin: playerPin, name: playerName });
+    }
+  }
+});
 
 function updateVisibility() {
   const isLobby = role === "lobby", isPlayer = role === "player", isHost = role === "host";
@@ -469,10 +552,21 @@ function enterFromSplash() {
   document.getElementById("splashScreen").classList.add("hidden");
   startLobbyDiscoMusic();
   const pinParam = new URLSearchParams(location.search).get("pin");
-  if (pinParam) { document.getElementById("joinPinInput").value = pinParam; chooseRole("player"); }
-  else if (hostPin && hostToken) {
+  if (pinParam) {
+    document.getElementById("joinPinInput").value = pinParam;
+    if (playerName) document.getElementById("joinNameInput").value = playerName;
+    chooseRole("player");
+    if (playerPin === pinParam && playerName) {
+      sendWs({ type: "PLAYER_JOIN", pin: playerPin, name: playerName });
+    }
+  } else if (hostPin && hostToken) {
     role = "host"; hostPage = "start"; updateVisibility(); rejoinAttempted = true;
     if (!sendWs({ type: "HOST_REJOIN", pin: hostPin, hostToken })) connectWs();
+  } else if (playerPin && playerName) {
+    document.getElementById("joinPinInput").value = playerPin;
+    document.getElementById("joinNameInput").value = playerName;
+    chooseRole("player");
+    if (!sendWs({ type: "PLAYER_JOIN", pin: playerPin, name: playerName })) connectWs();
   }
 }
 
@@ -567,7 +661,15 @@ async function hostPlayAndToggle(songId) {
 }
 
 function playerJoin() {
-  sendWs({ type: "PLAYER_JOIN", pin: document.getElementById("joinPinInput").value.trim(), name: document.getElementById("joinNameInput").value.trim() });
+  const pin = document.getElementById("joinPinInput").value.trim();
+  const name = document.getElementById("joinNameInput").value.trim();
+  if (pin && name) {
+    playerPin = pin;
+    playerName = name;
+    localStorage.setItem("db_player_pin", pin);
+    localStorage.setItem("db_player_name", name);
+  }
+  sendWs({ type: "PLAYER_JOIN", pin, name });
 }
 function playerToggleCell(index) { sendWs({ type: "PLAYER_TOGGLE_CELL", index }); }
 
@@ -653,4 +755,3 @@ function esc(str) {
 </script>
 </body>
 </html>
-
