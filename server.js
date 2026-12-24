@@ -570,6 +570,18 @@ wss.on("connection", (ws) => {
         broadcastRoom(boundRoom);
       }
 
+      if (msg.type === "HOST_END_ROUND") {
+        boundRoom.locked = false;
+        boundRoom.gameOver = true;
+        boundRoom.currentSongId = null;
+        boundRoom.lastEvent = {
+          kind: "END_ROUND",
+          text: "Der Host hat die Runde beendet.",
+          ts: Date.now()
+        };
+        broadcastRoom(boundRoom);
+      }
+
       if (msg.type === "HOST_RESET_ROUND") {
         boundRoom.locked = false;
         boundRoom.gameOver = false;
