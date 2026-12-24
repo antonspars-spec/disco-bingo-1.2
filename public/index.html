@@ -115,7 +115,15 @@
 
   .page-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .section-box { flex: 1; min-height: 0; border: 1.5px solid var(--plum-deep); background: #fbf7f4; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
-  .section-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.5px solid var(--plum-deep); padding-bottom: 6px; flex-shrink: 0; }
+  .section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1.5px solid var(--plum-deep); padding-bottom: 6px; flex-shrink: 0; }
+  .corner-pin-qr {
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 1.5px solid var(--plum-deep); background: #fff; padding: 3px 8px;
+  }
+  .corner-pin-qr .pin-mini {
+    font-family: 'Rambros', 'Space Grotesk', sans-serif;
+    font-size: 20px; color: var(--plum); line-height: 1; letter-spacing: 0.06em;
+  }
   .section-head h2 { font-family: 'Rambros', 'Space Grotesk', sans-serif; font-size: 24px; color: var(--plum); margin: 0; transform: rotate(-1.5deg); }
   .section-tag { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 700; }
 
@@ -278,16 +286,16 @@
       </header>
 
       <div class="page-stage">
-        <!-- LOBBY -->
+        <!-- LOBBY: DJ vs SCHWOOFER -->
         <section id="lobbyView" class="section-box">
           <div class="section-head">
-            <h2>Raum wählen</h2>
-            <span class="section-tag">Live</span>
+            <h2>Wer biste heute?</h2>
+            <span class="section-tag">Auswahl</span>
           </div>
-          <p style="margin:0;">Starte als Host deinen eigenen Raum oder tritt als Spieler mit PIN bei.</p>
-          <div class="btn-row">
-            <button type="button" class="primary" onclick="startHost(true)">Host-Raum erstellen</button>
-            <button type="button" onclick="chooseRole('player')">Mit PIN beitreten</button>
+          <p style="margin:0;">Entscheide dich, ob du den Raum hostest oder als Spieler mit PIN einsteigst.</p>
+          <div class="btn-row" style="gap:12px;flex-wrap:wrap;">
+            <button type="button" class="primary" style="padding:14px 22px;font-size:15px;" onclick="chooseDjMode()">Icke bin der DJ</button>
+            <button type="button" style="padding:14px 22px;font-size:15px;" onclick="chooseSchwoofMode()">Ick schwoofe nur</button>
           </div>
         </section>
 
@@ -343,7 +351,13 @@
         <section id="hostStepStart" class="section-box hidden">
           <div class="section-head">
             <h2>Start</h2>
-            <span class="section-tag">Live-Runde</span>
+            <div class="corner-pin-qr" id="hostCornerBadge">
+              <div id="hostCornerQr"></div>
+              <div>
+                <div class="credit" style="font-size:8px;letter-spacing:0.1em;">PIN</div>
+                <div class="pin-mini" id="hostCornerPin">------</div>
+              </div>
+            </div>
           </div>
           <div class="start-grid">
             <div class="panel">
@@ -609,14 +623,11 @@ function enterFromSplash() {
     }
     return;
   }
-  if (playerPin && playerName && !hostPin) {
-    document.getElementById("joinPinInput").value = playerPin;
-    document.getElementById("joinNameInput").value = playerName;
-    chooseRole("player");
-    if (!sendWs({ type: "PLAYER_JOIN", pin: playerPin, name: playerName })) connectWs();
-    return;
-  }
-  // Flow: 1. Splash/Animation (PLAY) -> 2. Spotify Link -> 3. Host Raum (Start)
+  role = "lobby";
+  updateVisibility();
+}
+
+function chooseDjMode() {
   role = "host";
   hostPage = "spotify";
   updateVisibility();
@@ -627,6 +638,12 @@ function enterFromSplash() {
     pendingHostCreate = true;
     if (!sendWs({ type: "HOST_CREATE" })) connectWs();
   }
+}
+
+function chooseSchwoofMode() {
+  if (playerPin) document.getElementById("joinPinInput").value = playerPin;
+  if (playerName) document.getElementById("joinNameInput").value = playerName;
+  chooseRole("player");
 }
 
 function startHost(forceNew = false) {
@@ -699,6 +716,7 @@ async function hostSetRound() {
   });
   hostPage = "start";
   updateVisibility();
+  if (latestRoom) renderRoom(latestRoom, null);
 }
 
 function hostEndRound() {
@@ -791,7 +809,12 @@ function renderRoom(room, me) {
     document.getElementById("hostPin").textContent = room.pin;
     const joinUrl = `${location.origin}${location.pathname}?pin=${room.pin}`;
     document.getElementById("joinUrlText").textContent = joinUrl;
-    document.getElementById("qrWrap").innerHTML = `<img width="84" height="84" alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=84x84&margin=2&data=${encodeURIComponent(joinUrl)}" />`;
+    const qrImg = `<img width="84" height="84" alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=84x84&margin=2&data=${encodeURIComponent(joinUrl)}" />`;
+    document.getElementById("qrWrap").innerHTML = qrImg;
+    const cornerPin = document.getElementById("hostCornerPin");
+    const cornerQr = document.getElementById("hostCornerQr");
+    if (cornerPin) cornerPin.textContent = room.pin;
+    if (cornerQr) cornerQr.innerHTML = `<img width="38" height="38" alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=38x38&margin=1&data=${encodeURIComponent(joinUrl)}" />`;
 
     document.getElementById("statPlayers").textContent = room.players.length;
     document.getElementById("statPool").textContent = room.poolSize;
