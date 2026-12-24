@@ -273,8 +273,8 @@
           <div class="wizard-footer">
             <span class="credit">PIN: <strong id="step1Pin">------</strong></span>
             <div class="btn-row">
-              <button type="button" onclick="startHost(true)">Neuer Raum</button>
-              <button type="button" class="primary" onclick="goHostStepRunde()">Weiter → Runde</button>
+              <button type="button" onclick="goHostStepRunde()">Runde &amp; Pool</button>
+              <button type="button" class="primary" onclick="goHostRoomStart()">Weiter → Raum (Host)</button>
             </div>
           </div>
         </section>
@@ -567,14 +567,25 @@ function enterFromSplash() {
     if (playerPin === pinParam && playerName) {
       sendWs({ type: "PLAYER_JOIN", pin: playerPin, name: playerName });
     }
-  } else if (hostPin && hostToken) {
-    role = "host"; hostPage = "start"; updateVisibility(); rejoinAttempted = true;
-    if (!sendWs({ type: "HOST_REJOIN", pin: hostPin, hostToken })) connectWs();
-  } else if (playerPin && playerName) {
+    return;
+  }
+  if (playerPin && playerName && !hostPin) {
     document.getElementById("joinPinInput").value = playerPin;
     document.getElementById("joinNameInput").value = playerName;
     chooseRole("player");
     if (!sendWs({ type: "PLAYER_JOIN", pin: playerPin, name: playerName })) connectWs();
+    return;
+  }
+  // Flow: 1. Splash/Animation (PLAY) -> 2. Spotify Link -> 3. Host Raum (Start)
+  role = "host";
+  hostPage = "spotify";
+  updateVisibility();
+  if (hostPin && hostToken) {
+    rejoinAttempted = true;
+    if (!sendWs({ type: "HOST_REJOIN", pin: hostPin, hostToken })) connectWs();
+  } else {
+    pendingHostCreate = true;
+    if (!sendWs({ type: "HOST_CREATE" })) connectWs();
   }
 }
 
@@ -615,6 +626,16 @@ async function goHostStepRunde() {
     statusEl.textContent = res.ok ? `${res.count} Songs aus Spotify übernommen.` : `Hinweis: ${res.error} — Standardliste aktiv.`;
   }
   setHostPage("runde");
+}
+
+async function goHostRoomStart() {
+  const url = document.getElementById("spotifyUrlInput").value.trim();
+  const statusEl = document.getElementById("spotifyStatus");
+  if (url) {
+    const res = await syncSpotifyBackground(url);
+    statusEl.textContent = res.ok ? `${res.count} Songs aus Spotify übernommen.` : `Hinweis: ${res.error} — Standardliste aktiv.`;
+  }
+  setHostPage("start");
 }
 
 function hostRollPool() {
