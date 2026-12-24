@@ -349,6 +349,28 @@
           </div>
         </section>
 
+        <!-- HOST SEITE 2B: QR & PIN PROMO -->
+        <section id="hostStepPromo" class="section-box hidden">
+          <div class="section-head">
+            <h2>Party-Promo · QR &amp; PIN</h2>
+            <span class="section-tag">Einlass</span>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;flex:1;text-align:center;">
+            <div class="qr-box" id="promoQrWrap" style="width:220px;height:220px;padding:10px;"></div>
+            <div>
+              <div class="credit">Game-PIN</div>
+              <div class="pin-code" id="promoPin" style="font-size:64px;">------</div>
+              <div id="promoJoinUrl" style="font-size:13px;word-break:break-all;margin-top:6px;"></div>
+            </div>
+          </div>
+          <div class="wizard-footer">
+            <button type="button" onclick="setHostPage('runde')">← Runde</button>
+            <div class="btn-row">
+              <button type="button" class="primary" style="padding:12px 24px;font-size:14px;" onclick="startPartyFromPromo()">Party starten</button>
+            </div>
+          </div>
+        </section>
+
         <!-- HOST SEITE 3: START -->
         <section id="hostStepStart" class="section-box hidden">
           <div class="section-head">
@@ -445,7 +467,7 @@ let pendingHostCreate = false;
 let rejoinAttempted = false;
 
 let role = "lobby";
-let hostPage = "spotify"; // spotify | runde | start
+let hostPage = "spotify"; // spotify | runde | promo | start
 let hostPin = sessionStorage.getItem("db_host_pin") || null;
 let hostToken = sessionStorage.getItem("db_host_token") || null;
 let playerPin = localStorage.getItem("db_player_pin") || null;
@@ -615,6 +637,7 @@ function updateVisibility() {
   toggle("playerView", !isPlayer);
   toggle("hostStepSpotify", !(isHost && hostPage === "spotify"));
   toggle("hostStepRunde", !(isHost && hostPage === "runde"));
+  toggle("hostStepPromo", !(isHost && hostPage === "promo"));
   toggle("hostStepStart", !(isHost && hostPage === "start"));
   const navHost = document.getElementById("navHostBtn");
   if (navHost) {
@@ -733,23 +756,32 @@ async function hostSetRound() {
     document.getElementById("rundeStatus").textContent = "Lade Spotify-Playlist…";
     await syncSpotifyBackground(url);
   }
-  roundStarted = true;
-  stopLobbyDiscoMusic();
   sendWs({
     type: "HOST_SET_ROUND",
     participants: Number(document.getElementById("participantsInput").value) || 20,
     poolSize: Number(document.getElementById("poolSizeInput").value) || 70,
     duration: Number(document.getElementById("durationInput").value) || 60
   });
-  hostPage = "start";
+  hostPage = "promo";
   updateVisibility();
   const activePin = latestRoom?.pin || hostPin || "------";
   const joinUrl = `${location.origin}${location.pathname}?pin=${encodeURIComponent(activePin)}`;
+  const promoPinEl = document.getElementById("promoPin");
+  const promoUrlEl = document.getElementById("promoJoinUrl");
+  if (promoPinEl) promoPinEl.textContent = activePin;
+  if (promoUrlEl) promoUrlEl.textContent = joinUrl;
+  renderQrInto(document.getElementById("promoQrWrap"), joinUrl, 196);
   const hostPinEl = document.getElementById("hostPin");
   const joinUrlEl = document.getElementById("joinUrlText");
   if (hostPinEl) hostPinEl.textContent = activePin;
   if (joinUrlEl) joinUrlEl.textContent = joinUrl;
   renderQrInto(document.getElementById("qrWrap"), joinUrl, 84);
+  if (latestRoom) renderRoom(latestRoom, null);
+}
+
+function startPartyFromPromo() {
+  hostPage = "start";
+  updateVisibility();
   if (latestRoom) renderRoom(latestRoom, null);
 }
 
@@ -769,33 +801,50 @@ function toSpotifyEmbedUrl(url) {
   return m ? `https://open.spotify.com/embed/${m[1]}/${m[2]}?utm_source=generator&theme=0` : "";
 }
 
+let sharedFxCtx = null;
+function getFxContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedFxCtx) sharedFxCtx = new AudioCtx();
+  if (sharedFxCtx.state === "suspended") sharedFxCtx.resume().catch(() => {});
+  return sharedFxCtx;
+}
+
 function playTransitionFx(mode) {
   return new Promise((resolve) => {
     if (!mode || mode === "none") return resolve();
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const ctx = getFxContext();
+      if (!ctx) return resolve();
       const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      filter.type = "lowpass";
       if (mode === "backspin") {
         osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(520, now);
-        osc.frequency.exponentialRampToValueAtTime(55, now + 0.42);
-        gain.gain.setValueAtTime(0.18, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(now); osc.stop(now + 0.46);
-        setTimeout(() => { ctx.close().catch(()=>{}); resolve(); }, 460);
+        osc.frequency.setValueAtTime(760, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.65);
+        filter.frequency.setValueAtTime(2400, now);
+        filter.frequency.exponentialRampToValueAtTime(220, now + 0.65);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.32, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+        osc.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + 0.7);
+        setTimeout(resolve, 680);
       } else {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(340, now);
-        osc.frequency.exponentialRampToValueAtTime(42, now + 0.55);
-        gain.gain.setValueAtTime(0.16, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(now); osc.stop(now + 0.59);
-        setTimeout(() => { ctx.close().catch(()=>{}); resolve(); }, 590);
+        osc.type = "square";
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + 0.75);
+        filter.frequency.setValueAtTime(1600, now);
+        filter.frequency.exponentialRampToValueAtTime(140, now + 0.75);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.26, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+        osc.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + 0.8);
+        setTimeout(resolve, 760);
       }
     } catch { resolve(); }
   });
@@ -805,11 +854,14 @@ async function hostPlayAndToggle(songId) {
   sendWs({ type: "HOST_TOGGLE_SONG", songId });
   const song = latestRoom?.songs?.find(s => s.id === songId);
   if (!song) return;
+  roundStarted = true;
+  stopTitleMusic();
   const audio = document.getElementById("hostAudioPlayer");
   const hint = document.getElementById("audioHint");
   const fxMode = document.getElementById("fxSelect")?.value || "backspin";
   if (activeAudioSongId === songId && !audio.paused) { audio.pause(); activeAudioSongId = null; hint.textContent = "Pausiert."; return; }
-  if (!audio.paused && activeAudioSongId !== null && activeAudioSongId !== songId) {
+  const hadPreviousSong = (!audio.paused || audio.currentTime > 0) && activeAudioSongId !== null && activeAudioSongId !== songId;
+  if (hadPreviousSong) {
     audio.pause();
     hint.textContent = `Übergang (${fxMode})…`;
     await playTransitionFx(fxMode);
@@ -819,8 +871,14 @@ async function hostPlayAndToggle(songId) {
   try {
     const res = await fetch(`/api/audio-preview?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`);
     const data = await res.json();
-    if (data.previewUrl) { audio.src = data.previewUrl; activeAudioSongId = songId; await audio.play(); hint.textContent = `Preview: ${song.title} — ${song.artist}`; }
-    else hint.textContent = "Keine Preview gefunden.";
+    if (data.previewUrl) {
+      audio.src = data.previewUrl;
+      activeAudioSongId = songId;
+      await audio.play();
+      hint.textContent = `Preview: ${song.title} — ${song.artist}`;
+    } else {
+      hint.textContent = "Keine Preview gefunden.";
+    }
   } catch { hint.textContent = "Audio-Preview nicht verfügbar."; }
 }
 
@@ -883,6 +941,11 @@ function renderRoom(room, me) {
     const joinUrl = `${location.origin}${location.pathname}?pin=${room.pin}`;
     document.getElementById("joinUrlText").textContent = joinUrl;
     renderQrInto(document.getElementById("qrWrap"), joinUrl, 84);
+    const promoPinEl = document.getElementById("promoPin");
+    const promoUrlEl = document.getElementById("promoJoinUrl");
+    if (promoPinEl) promoPinEl.textContent = room.pin;
+    if (promoUrlEl) promoUrlEl.textContent = joinUrl;
+    renderQrInto(document.getElementById("promoQrWrap"), joinUrl, 196);
     const cornerPin = document.getElementById("hostCornerPin");
     const cornerQr = document.getElementById("hostCornerQr");
     if (cornerPin) cornerPin.textContent = room.pin;
