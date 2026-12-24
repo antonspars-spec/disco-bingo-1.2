@@ -134,8 +134,16 @@
 
   .start-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px 1fr 270px; gap: 14px; overflow: hidden; }
   @media (max-width: 980px) {
-    body { overflow: auto; }
-    .shell, .poster-frame, .poster-inner, .section-box, .start-grid { overflow: visible; height: auto; }
+    body { overflow: auto; min-height: 100dvh; height: auto; }
+    .shell, .poster-frame, .poster-inner, .page-stage, .section-box, .start-grid {
+      overflow: visible;
+      height: auto;
+      min-height: auto;
+    }
+    .shell { padding: 6px; }
+    .poster-frame { padding: 4px; }
+    .poster-inner { padding: 8px; gap: 8px; }
+    .section-box { padding: 10px; gap: 8px; }
     .start-grid { grid-template-columns: 1fr; }
   }
   .panel { border: 1.5px solid var(--plum-deep); background: var(--card); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
@@ -166,25 +174,37 @@
     .join-row { grid-template-columns: 1fr; }
   }
   .bingo-board-wrap {
-    flex: 1; min-height: 0; width: 100%;
-    display: flex; align-items: center; justify-content: center;
-    overflow: hidden;
-    padding: 2px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    padding: 2px 0 8px;
   }
   .bingo-grid {
-    width: min(100%, 62dvh, 560px);
-    aspect-ratio: 1 / 1;
+    width: 100%;
+    max-width: 540px;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    grid-template-rows: repeat(5, minmax(0, 1fr));
-    gap: clamp(3px, 0.7vw, 7px);
+    grid-auto-rows: minmax(64px, auto);
+    gap: 4px;
+  }
+  @media (min-width: 700px) {
+    .bingo-grid {
+      width: min(100%, 62dvh, 560px);
+      aspect-ratio: 1 / 1;
+      grid-template-rows: repeat(5, minmax(0, 1fr));
+      grid-auto-rows: unset;
+      gap: 6px;
+    }
   }
   .cell {
     min-width: 0;
-    min-height: 0;
+    min-height: 64px;
+    aspect-ratio: 1 / 1;
     border: 1.5px solid var(--plum-deep);
     background: #fff;
-    padding: clamp(3px, 0.6vw, 7px);
+    padding: 3px;
     display: flex;
     flex-direction: column;
     align-items: center;
