@@ -344,7 +344,7 @@
 <body>
 
 <div id="splashScreen" onclick="if (lobbyMusicEnabled && !songPlayedOnce && titleMusicAudio.paused) startTitleMusic();">
-  <img src="/kugl.png" alt="Discokugel" class="splash-kugel" />
+  <img src="/assets/kugl.png" alt="Discokugel" class="splash-kugel" />
   <div class="splash-title">Disco Bingo</div>
   <button type="button" class="play-btn" onclick="event.stopPropagation(); enterFromSplash();">PLAY</button>
   <div id="splashAudioNote" style="color:#f5d0fe;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;">Tippen für Titelmusik (falls Browser blockiert)</div>
@@ -376,13 +376,13 @@
             <p style="margin:0;font-weight:600;">Entscheide dich, ob du den Raum hostest oder als Spieler mit PIN einsteigst.</p>
             <div class="choice-grid">
               <div class="choice-col">
-                <img src="/dj.png" alt="DJ mit Schallplatte" />
+                <img src="/assets/dj.png" alt="DJ mit Schallplatte" />
                 <button type="button" class="choice-card" onclick="chooseDjMode()">
                   <span class="choice-label">Icke bin der DJ</span>
                 </button>
               </div>
               <div class="choice-col">
-                <img src="/schwoofen.png" alt="Discotänzer beim Schwoofen" />
+                <img src="/assets/schwoofen.png" alt="Discotänzer beim Schwoofen" />
                 <button type="button" class="choice-card" onclick="chooseSchwoofMode()">
                   <span class="choice-label">Ick schwoofe nur</span>
                 </button>
@@ -410,7 +410,7 @@
               <div id="spotifyLoaderText" class="status-note">Lade Playlist…</div>
               <div class="progress-track">
                 <div id="spotifyProgressBar" class="progress-fill">
-                  <img src="/kugl.png" alt="Drehende Discokugel" class="progress-kugel" />
+                  <img src="/assets/kugl.png" alt="Drehende Discokugel" class="progress-kugel" />
                 </div>
               </div>
             </div>
@@ -437,7 +437,7 @@
             <div><label>Dauer (Min)</label><input id="durationInput" type="number" min="15" max="240" value="60" /></div>
           </div>
           <div class="crate-mixer-box">
-            <img src="/suchen.png" alt="Mann durchsucht einen Plattenkoffer" />
+            <img src="/assets/suchen.png" alt="Mann durchsucht einen Plattenkoffer" />
             <button type="button" class="primary" onclick="hostRollPool()">Plattenkoffer mischen</button>
           </div>
           <div id="rundeStatus" class="status-note" style="text-align:center;"></div>
